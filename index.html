@@ -97,7 +97,8 @@
   .tag { display:inline-block; font-size:.75rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:4px 10px; border-radius:999px; background:var(--brand-soft); color:var(--brand); margin-bottom:12px; }
   .tag.plain { background:var(--bg); color:var(--muted); border:1px solid var(--line); }
   .team { display:flex; flex-wrap:wrap; gap:10px; margin-top:6px; }
-  .team span { background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:8px 16px; color:var(--ink); font-weight:500; font-size:.95rem; }
+  .team span small { display:block; font-size:.74rem; font-weight:400; opacity:.65; margin-top:1px; }
+  .team span { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:8px 16px; color:var(--ink); font-weight:500; font-size:.95rem; }
   .notice { background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--warn-ink); border-radius:12px; padding:14px 18px; font-size:.93rem; }
   footer { border-top:1px solid var(--line); padding:28px 0 40px; font-size:.88rem; color:var(--muted); }
   footer .wrap { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
@@ -226,7 +227,8 @@
   <section id="team" style="padding-top:8px">
     <div class="wrap">
       <div class="section-head"><h2>Team</h2><p>School of Computing Sciences, Pak-Austria Fachhochschule: Institute of Applied Sciences and Technology (PAF-IAST), Haripur, Pakistan.</p></div>
-      <div class="team"><span>Hidayat Ullah</span><span>Ghani Ahmad</span><span>Aswerah Rehman</span><span>Obaidullah Miakhil</span><span>Dr Abid Ali</span></div>
+      <div class="team"><span>Hidayat Ullah <small>Project lead</small></span><span>Ahmad Ghani <small>Team member</small></span><span>Aswerah Rehman <small>Team member</small></span></div>
+      <div class="team" style="margin-top:10px"><span>Dr Abid Ali <small>Advisor</small></span><span>Obaidullah Miakhil <small>Co-advisor</small></span></div>
     </div>
   </section>
 </main>
