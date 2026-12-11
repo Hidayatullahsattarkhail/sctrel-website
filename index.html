@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCTREL: MRI to Synthetic CT</title>
+<meta name="description" content="Research demo: generate a synthetic CT from an MRI volume with a reliability-weighted U-Net++ trained on SynthRAD2025.">
+<style>
+  :root { --bg:#0b1220; --card:#131c2e; --line:#26334d; --text:#e8eefc; --muted:#9fb0d0; --accent:#5b8cff; --warn:#ffcf6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
+  main { max-width:920px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:clamp(1.6rem,4vw,2.3rem); margin:0 0 8px; text-wrap:balance; }
+  h2 { font-size:1.15rem; margin:0 0 12px; }
+  p { margin:0 0 12px; } .muted { color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin-top:20px; }
+  .warn { border-color:#6b5520; color:var(--warn); font-size:.95rem; }
+  label { display:block; font-weight:600; margin:14px 0 6px; }
+  input[type=file], select { width:100%; padding:11px; border-radius:9px; border:1px solid var(--line); background:#0d1526; color:var(--text); font-size:1rem; }
+  button { margin-top:18px; width:100%; padding:13px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:1.05rem; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:wait; }
+  #status { margin-top:14px; min-height:1.5em; color:var(--muted); }
+  #status.err { color:#ff8a8a; }
+  #result img { width:100%; border-radius:10px; margin-top:8px; background:#000; }
+  a.dl { display:inline-block; margin-top:14px; padding:11px 18px; border-radius:9px; border:1px solid var(--accent); color:var(--accent); text-decoration:none; font-weight:600; }
+  ol { margin:0; padding-left:20px; } footer { margin-top:28px; font-size:.9rem; color:var(--muted); }
+  footer a { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>SCTREL: MRI to Synthetic CT</h1>
+  <p class="muted">Upload an MRI volume and get back a synthetic CT in Hounsfield units. The model is a 2.5D U-Net++ trained with a registration-reliability-weighted loss on the SynthRAD2025 dataset.</p>
+
+  <div class="card warn">Research demo only. This is not a medical device and must not be used for diagnosis or treatment planning. Do not upload files that contain patient names or IDs.</div>
+
+  <div class="card">
+    <h2>Try the model</h2>
+    <label for="file">1. Choose an MRI file (.nii, .nii.gz, .mha or .nrrd)</label>
+    <input id="file" type="file" accept=".nii,.gz,.mha,.nrrd">
+    <label for="model">2. Choose a model</label>
+    <select id="model">
+      <option>Reliability-weighted (E3)</option>
+      <option>Baseline (E0)</option>
+    </select>
+    <button id="go">Generate synthetic CT</button>
+    <div id="status" role="status"></div>
+    <div id="result" hidden>
+      <img id="preview" alt="Top row: MRI slices. Bottom row: synthetic CT slices.">
+      <p id="info" class="muted"></p>
+      <a id="download" class="dl" download>Download synthetic CT (.nii.gz)</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>How it works</h2>
+    <ol>
+      <li>Your scan is sent to the model, which runs on Hugging Face Spaces.</li>
+      <li>The scan is resampled to 1 x 1 x 3 mm, the body is outlined, and intensities are normalised.</li>
+      <li>The network predicts the CT slice by slice from 5 neighbouring MRI slices.</li>
+      <li>You get a preview and a file you can open in 3D Slicer or ITK-SNAP.</li>
+    </ol>
+    <p class="muted" style="margin-top:12px">One scan usually takes under a minute, or a few minutes if the free GPU is busy. If nobody has used the demo for a while, the first run also needs about a minute to wake up.</p>
+  </div>
+
+  <footer>
+    Hidayat Ullah, Ghani Ahmad, Aswerah Rehman, Obaidullah Miakhil, Abid Ali. School of Computing Sciences, PAF-IAST, Haripur, Pakistan.<br>
+    Trained on SynthRAD2025 Task 1 (CC BY-NC 4.0). Non-commercial research use.
+    <a id="spacelink" href="#">Open the model on Hugging Face</a>
+  </footer>
+</main>
+
+<script type="module">
+  import { Client, handle_file } from "https://cdn.jsdelivr.net/npm/@gradio/client/dist/index.min.js";
+  const SPACE = "hidayatullah099/sctrel-mri-to-ct";      // the Hugging Face Space that runs the model
+  const $ = (id) => document.getElementById(id);
+  $("spacelink").href = "https://huggingface.co/spaces/" + SPACE;
+  const say = (t, err = false) => { $("status").textContent = t; $("status").className = err ? "err" : ""; };
+
+  $("go").addEventListener("click", async () => {
+    const file = $("file").files[0];
+    if (!file) return say("Please choose an MRI file first.", true);
+    if (file.size > 200 * 1024 * 1024) return say("That file is larger than 200 MB. Please use a smaller scan.", true);
+    $("go").disabled = true; $("result").hidden = true;
+    const t0 = Date.now();
+    const tick = setInterval(() => say(`Working... ${Math.round((Date.now() - t0) / 1000)} s. This can take a few minutes, please keep the page open.`), 1000);
+    try {
+      say("Connecting to the model...");
+      const client = await Client.connect(SPACE);
+      const res = await client.predict("/predict", [handle_file(file), $("model").value]);
+      const [img, nii, info] = res.data;
+      $("preview").src = img.url;
+      $("download").href = nii.url;
+      $("info").textContent = String(info).replace(/\*\*/g, "");
+      $("result").hidden = false;
+      clearInterval(tick); say("Done.");
+    } catch (e) {
+      clearInterval(tick);
+      say("Something went wrong: " + (e?.message || e) + " Please try again in a minute.", true);
+    } finally { $("go").disabled = false; }
+  });
+</script>
+</body>
+</html>
