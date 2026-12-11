@@ -393,7 +393,9 @@ async function generate() {
     if (!live()) return;
 
     go(3, "Running 2.5D U-Net++ inference.");
-    const res = await withTimeout(client.predict("/predict", [handle_file(file), model]), TIMEOUT_MS);
+    // The backend reader matches extensions case-sensitively, so send a lower-case extension.
+    const upload = new File([file], file.name.replace(ALLOWED, (m) => m.toLowerCase()), { type: file.type });
+    const res = await withTimeout(client.predict("/predict", [handle_file(upload), model]), TIMEOUT_MS);
     if (!live()) return;
 
     go(4, "Rendering sCT preview and volume.");
