@@ -112,6 +112,10 @@ ul.plain{margin:0;padding-left:18px;display:grid;gap:8px}
 .people li{border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:.92rem;background:var(--card)}
 .people small{color:var(--muted);margin-left:6px}
 pre{margin:0;padding:16px;overflow-x:auto;font:.82rem/1.55 var(--mono);color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.social-links{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.social-link{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:#0d1526;color:var(--text);text-decoration:none;font-size:.92rem;font-weight:600}
+.social-link:hover{border-color:var(--accent);color:#fff}
+.social-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 footer{border-top:1px solid var(--line);padding:26px 0 40px;font-size:.86rem;color:var(--muted)}
 
 /* ---------- Responsive ---------- */
@@ -285,7 +289,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;font-size:.86rem;col
   </section>
 </main>
 
-<footer><div class="wrap"><p>Hidayatullah, Ahmad Ghani, Aswerah Rehman, Mr. Obaidullah, Dr. Abid Ali. School of Computing Sciences, PAF-IAST, Haripur, Pakistan.</p><p>Trained on SynthRAD2025 Task 1 (CC BY-NC 4.0). Non-commercial research use. <a href="https://huggingface.co/spaces/hidayatullah099/sctrel-mri-to-ct" target="_blank" rel="noopener noreferrer">Open the model on Hugging Face</a></p>SCTREL research demo. Not a medical device. &copy; 2026 the authors, PAF-IAST.</div></footer>
+<footer><div class="wrap"><p>Hidayatullah, Ahmad Ghani, Aswerah Rehman, Mr. Obaidullah, Dr. Abid Ali. School of Computing Sciences, PAF-IAST, Haripur, Pakistan.</p><nav class="social-links" aria-label="Developer and research profiles"><a class="social-link" href="https://github.com/Hidayatullahsattarkhail" target="_blank" rel="noopener noreferrer">GitHub (@Hidayatullahsattarkhail)</a><a class="social-link" href="https://www.linkedin.com/in/hidayatullah-sattarkhail-b77b3a283/" target="_blank" rel="noopener noreferrer">LinkedIn (Hidayatullah Sattarkhail)</a><a class="social-link" href="https://huggingface.co/spaces/hidayatullah099/sctrel-mri-to-ct" target="_blank" rel="noopener noreferrer">Hugging Face Space</a></nav><p>Trained on SynthRAD2025 Task 1 (CC BY-NC 4.0). Non-commercial research use.</p>SCTREL research demo. Not a medical device. &copy; 2026 the authors, PAF-IAST.</div></footer>
 
 <!-- Full-screen viewer. A native dialog closes on Esc and returns focus by itself. -->
 <dialog id="lightbox" aria-label="Comparison image, full screen">
