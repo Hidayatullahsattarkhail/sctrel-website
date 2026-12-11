@@ -19,7 +19,7 @@
       --shadow:0 1px 2px rgba(0,0,0,.3), 0 12px 32px -12px rgba(0,0,0,.6); }
   }
   * { box-sizing:border-box; }
-  html { scroll-behavior:smooth; }
+  html { scroll-behavior:smooth; scroll-padding-top:76px; }
   body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; -webkit-font-smoothing:antialiased; }
   a { color:var(--brand); text-decoration:none; } a:hover { text-decoration:underline; }
   .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
@@ -42,7 +42,25 @@
   @media (prefers-color-scheme: dark) { .btn.primary, .nav nav a.btn.primary { color:#06122b; } }
   .btn.ghost { border-color:var(--line); color:var(--ink); background:var(--surface); } .btn.ghost:hover { border-color:var(--brand); text-decoration:none; }
   .btn:active { transform:translateY(1px); } .btn:disabled { opacity:.6; cursor:wait; }
-  @media (max-width:720px){ .nav nav a:not(.btn){ display:none; } }
+  .menu-btn { display:none; width:44px; height:44px; border:1px solid var(--line); border-radius:10px; background:var(--surface); cursor:pointer; padding:0; place-items:center; align-content:center; gap:4px; }
+  .menu-btn span { display:block; width:18px; height:2px; background:var(--ink); border-radius:2px; }
+  @media (max-width:720px){
+    .menu-btn { display:grid; }
+    .nav nav { display:none; position:absolute; top:64px; left:0; right:0; flex-direction:column; align-items:stretch; gap:0; padding:8px 24px 18px; background:var(--bg); border-bottom:1px solid var(--line); box-shadow:var(--shadow); }
+    .nav nav.open { display:flex; }
+    .nav nav a { padding:14px 4px; font-size:1.05rem; border-bottom:1px solid var(--line); }
+    .nav nav a.btn { margin-top:14px; border-bottom:0; padding:14px; }
+    .wrap { padding:0 18px; }
+    section { padding:40px 0; }
+    .hero p.lead { font-size:1.05rem; }
+    .cta .btn { flex:1 1 100%; padding:14px; }
+    .facts { display:grid; grid-template-columns:1fr; gap:14px; margin-top:28px; }
+    .demo > div { padding:20px; }
+    .seg { grid-template-columns:1fr; }
+    #download { width:100%; }
+    footer .wrap { flex-direction:column; }
+  }
+  @media (min-width:1280px){ .wrap { max-width:1160px; } .hero { padding:96px 0 72px; } }
 
   .hero { padding:72px 0 56px; }
   .hero .wrap { display:grid; grid-template-columns:1.1fr .9fr; gap:48px; align-items:center; }
@@ -112,7 +130,8 @@
 <header class="nav">
   <div class="wrap">
     <a class="logo" href="#top" aria-label="SCTREL home"><i></i>SCTREL</a>
-    <nav>
+    <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
+    <nav id="menu">
       <a href="#how">How it works</a>
       <a href="#models">Models</a>
       <a href="#team">Team</a>
@@ -239,7 +258,6 @@
         <div class="card person"><span class="tag plain">Advisor</span><h3>Dr Abid Ali</h3><p>School of Computing Sciences, PAF-IAST</p></div>
         <div class="card person"><span class="tag plain">Co-advisor</span><h3>Obaidullah Miakhil</h3><p>School of Computing Sciences, PAF-IAST</p></div>
       </div>
-      <div class="team" style="margin-top:10px"><span>Dr Abid Ali <small>Advisor</small></span><span>Obaidullah Miakhil <small>Co-advisor</small></span></div>
     </div>
   </section>
 </main>
@@ -261,6 +279,9 @@
     if (kind === "busy") { const sp = document.createElement("span"); sp.className = "spin"; s.append(sp); }
     s.append(t);
   };
+  const menuBtn = $("menuBtn"), menu = $("menu");
+  menuBtn.addEventListener("click", () => { const o = menu.classList.toggle("open"); menuBtn.setAttribute("aria-expanded", o); });
+  menu.addEventListener("click", (e) => { if (e.target.closest("a")) { menu.classList.remove("open"); menuBtn.setAttribute("aria-expanded", "false"); } });
   const drop = $("drop"), input = $("file");
   const showFile = () => {
     const f = input.files[0]; drop.classList.toggle("has", !!f);
