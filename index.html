@@ -3,100 +3,283 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SCTREL: MRI to Synthetic CT</title>
-<meta name="description" content="Research demo: generate a synthetic CT from an MRI volume with a reliability-weighted U-Net++ trained on SynthRAD2025.">
+<title>SCTREL | MRI to Synthetic CT</title>
+<meta name="description" content="SCTREL turns an MRI volume into a synthetic CT with a reliability-weighted U-Net++ trained on SynthRAD2025. Research demo.">
+<meta name="theme-color" content="#0b1f3a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b5cff'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
 <style>
-  :root { --bg:#0b1220; --card:#131c2e; --line:#26334d; --text:#e8eefc; --muted:#9fb0d0; --accent:#5b8cff; --warn:#ffcf6b; }
+  :root {
+    --bg:#f6f8fb; --surface:#ffffff; --ink:#0b1f3a; --text:#33415a; --muted:#6b7890; --line:#e2e8f0;
+    --brand:#0b5cff; --brand-ink:#0846c4; --brand-soft:#eaf1ff; --ok:#0f9d6b; --warn-bg:#fff7e6; --warn-line:#f2d291; --warn-ink:#7a5200;
+    --err:#c62828; --radius:16px; --shadow:0 1px 2px rgba(11,31,58,.05), 0 12px 32px -12px rgba(11,31,58,.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0a1220; --surface:#111b2e; --ink:#f1f5fd; --text:#c4cfe3; --muted:#8c9ab5; --line:#22304a;
+      --brand:#5b93ff; --brand-ink:#7fabff; --brand-soft:#16264a; --ok:#4fd1a1; --warn-bg:#2a2210; --warn-line:#5c4a1a; --warn-ink:#f3d489; --err:#ff8a80;
+      --shadow:0 1px 2px rgba(0,0,0,.3), 0 12px 32px -12px rgba(0,0,0,.6); }
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
-  main { max-width:920px; margin:0 auto; padding:32px 20px 64px; }
-  h1 { font-size:clamp(1.6rem,4vw,2.3rem); margin:0 0 8px; text-wrap:balance; }
-  h2 { font-size:1.15rem; margin:0 0 12px; }
-  p { margin:0 0 12px; } .muted { color:var(--muted); }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin-top:20px; }
-  .warn { border-color:#6b5520; color:var(--warn); font-size:.95rem; }
-  label { display:block; font-weight:600; margin:14px 0 6px; }
-  input[type=file], select { width:100%; padding:11px; border-radius:9px; border:1px solid var(--line); background:#0d1526; color:var(--text); font-size:1rem; }
-  button { margin-top:18px; width:100%; padding:13px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:1.05rem; font-weight:600; cursor:pointer; }
-  button:disabled { opacity:.55; cursor:wait; }
-  #status { margin-top:14px; min-height:1.5em; color:var(--muted); }
-  #status.err { color:#ff8a8a; }
-  #result img { width:100%; border-radius:10px; margin-top:8px; background:#000; }
-  a.dl { display:inline-block; margin-top:14px; padding:11px 18px; border-radius:9px; border:1px solid var(--accent); color:var(--accent); text-decoration:none; font-weight:600; }
-  ol { margin:0; padding-left:20px; } footer { margin-top:28px; font-size:.9rem; color:var(--muted); }
-  footer a { color:var(--muted); }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:var(--brand); text-decoration:none; } a:hover { text-decoration:underline; }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+  h1,h2,h3 { color:var(--ink); line-height:1.15; margin:0; letter-spacing:-.02em; text-wrap:balance; }
+  h2 { font-size:clamp(1.5rem,3vw,2rem); }
+  p { margin:0; text-wrap:pretty; }
+  [hidden] { display:none !important; }
+  :focus-visible { outline:3px solid var(--brand); outline-offset:2px; border-radius:6px; }
+
+  header.nav { position:sticky; top:0; z-index:10; background:color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter:saturate(1.4) blur(10px); border-bottom:1px solid var(--line); }
+  .nav .wrap { display:flex; align-items:center; justify-content:space-between; height:64px; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; color:var(--ink); letter-spacing:-.01em; }
+  .logo:hover { text-decoration:none; }
+  .logo i { width:28px; height:28px; border-radius:8px; background:var(--brand); display:grid; place-items:center; }
+  .logo i::after { content:""; width:12px; height:12px; border:2.5px solid #fff; border-radius:50%; }
+  .nav nav { display:flex; gap:26px; align-items:center; font-size:.95rem; }
+  .nav nav a { color:var(--text); } .nav nav a:hover { color:var(--ink); text-decoration:none; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:11px 20px; border-radius:10px; border:1px solid transparent; font:inherit; font-weight:600; cursor:pointer; transition:background .15s, transform .05s; }
+  .btn.primary, .nav nav a.btn.primary { background:var(--brand); color:#fff; } .btn.primary:hover { background:var(--brand-ink); text-decoration:none; }
+  @media (prefers-color-scheme: dark) { .btn.primary, .nav nav a.btn.primary { color:#06122b; } }
+  .btn.ghost { border-color:var(--line); color:var(--ink); background:var(--surface); } .btn.ghost:hover { border-color:var(--brand); text-decoration:none; }
+  .btn:active { transform:translateY(1px); } .btn:disabled { opacity:.6; cursor:wait; }
+  @media (max-width:720px){ .nav nav a:not(.btn){ display:none; } }
+
+  .hero { padding:72px 0 56px; }
+  .hero .wrap { display:grid; grid-template-columns:1.1fr .9fr; gap:48px; align-items:center; }
+  .eyebrow { display:inline-block; font-size:.8rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--brand); background:var(--brand-soft); padding:6px 12px; border-radius:999px; margin-bottom:18px; }
+  .hero h1 { font-size:clamp(2.2rem,5.2vw,3.5rem); }
+  .hero p.lead { font-size:1.15rem; margin:18px 0 28px; max-width:34em; }
+  .cta { display:flex; gap:12px; flex-wrap:wrap; }
+  .facts { display:flex; gap:28px; flex-wrap:wrap; margin-top:36px; padding-top:24px; border-top:1px solid var(--line); }
+  .facts div { font-size:.9rem; color:var(--muted); } .facts b { display:block; color:var(--ink); font-size:1.05rem; }
+  .visual { background:var(--surface); border:1px solid var(--line); border-radius:20px; box-shadow:var(--shadow); padding:22px; margin:0; color:var(--ink); }
+  .visual svg { width:100%; height:auto; display:block; }
+  .visual figcaption { font-size:.85rem; color:var(--muted); text-align:center; margin-top:10px; }
+  @media (max-width:860px){ .hero { padding:44px 0 36px; } .hero .wrap { grid-template-columns:1fr; } }
+
+  section { padding:56px 0; }
+  .section-head { max-width:40em; margin-bottom:28px; } .section-head p { margin-top:10px; color:var(--muted); }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); }
+
+  .demo { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,6fr); }
+  .demo > div { padding:28px; } .demo .out { border-left:1px solid var(--line); background:color-mix(in srgb, var(--bg) 60%, var(--surface)); border-radius:0 var(--radius) var(--radius) 0; }
+  @media (max-width:860px){ .demo { grid-template-columns:1fr; } .demo .out { border-left:0; border-top:1px solid var(--line); border-radius:0 0 var(--radius) var(--radius); } }
+  .step-label { font-size:.8rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; }
+  .drop { display:block; position:relative; border:2px dashed var(--line); border-radius:14px; padding:26px 18px; text-align:center; cursor:pointer; transition:border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color:var(--brand); background:var(--brand-soft); }
+  .drop:has(input:focus-visible) { outline:3px solid var(--brand); outline-offset:2px; }
+  .drop input { position:absolute; opacity:0; width:1px; height:1px; }
+  .drop strong { color:var(--ink); display:block; overflow-wrap:anywhere; } .drop span { font-size:.9rem; color:var(--muted); }
+  .drop.has strong { color:var(--ok); }
+  .seg { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:22px; }
+  .seg label { position:relative; border:1px solid var(--line); border-radius:12px; padding:12px 14px; cursor:pointer; display:block; }
+  .seg input { position:absolute; opacity:0; }
+  .seg label:has(input:checked) { border-color:var(--brand); background:var(--brand-soft); box-shadow:0 0 0 1px var(--brand) inset; }
+  .seg label:has(input:focus-visible) { outline:3px solid var(--brand); outline-offset:2px; }
+  .seg b { color:var(--ink); display:block; font-size:.95rem; } .seg small { color:var(--muted); }
+  #go { width:100%; padding:14px; font-size:1.02rem; }
+  #status { margin-top:14px; min-height:1.6em; font-size:.95rem; color:var(--muted); display:flex; gap:10px; align-items:center; font-variant-numeric:tabular-nums; }
+  #status.err { color:var(--err); }
+  .spin { width:16px; height:16px; border:2.5px solid var(--line); border-top-color:var(--brand); border-radius:50%; animation:r .8s linear infinite; flex:none; }
+  @keyframes r { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce){ .spin { animation:none; } html { scroll-behavior:auto; } }
+  .empty { height:100%; min-height:260px; display:grid; place-items:center; text-align:center; color:var(--muted); font-size:.95rem; }
+  .empty svg { width:56px; height:56px; opacity:.5; margin-bottom:10px; }
+  #result img { width:100%; border-radius:12px; background:#000; display:block; }
+  #info { font-size:.9rem; color:var(--muted); margin:12px 0 16px; }
+
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+  .grid2 { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
+  @media (max-width:860px){ .grid4 { grid-template-columns:repeat(2,1fr); } }
+  @media (max-width:560px){ .grid4, .grid2 { grid-template-columns:1fr; } }
+  .tile { padding:22px; } .tile h3 { font-size:1.05rem; margin-bottom:8px; } .tile p { font-size:.95rem; }
+  .num { width:34px; height:34px; border-radius:10px; background:var(--brand-soft); color:var(--brand); font-weight:700; display:grid; place-items:center; margin-bottom:14px; }
+  .tag { display:inline-block; font-size:.75rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:4px 10px; border-radius:999px; background:var(--brand-soft); color:var(--brand); margin-bottom:12px; }
+  .tag.plain { background:var(--bg); color:var(--muted); border:1px solid var(--line); }
+  .team { display:flex; flex-wrap:wrap; gap:10px; margin-top:6px; }
+  .team span { background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:8px 16px; color:var(--ink); font-weight:500; font-size:.95rem; }
+  .notice { background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--warn-ink); border-radius:12px; padding:14px 18px; font-size:.93rem; }
+  footer { border-top:1px solid var(--line); padding:28px 0 40px; font-size:.88rem; color:var(--muted); }
+  footer .wrap { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
 </style>
 </head>
 <body>
-<main>
-  <h1>SCTREL: MRI to Synthetic CT</h1>
-  <p class="muted">Upload an MRI volume and get back a synthetic CT in Hounsfield units. The model is a 2.5D U-Net++ trained with a registration-reliability-weighted loss on the SynthRAD2025 dataset.</p>
 
-  <div class="card warn">Research demo only. This is not a medical device and must not be used for diagnosis or treatment planning. Do not upload files that contain patient names or IDs.</div>
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="SCTREL home"><i></i>SCTREL</a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#models">Models</a>
+      <a href="#team">Team</a>
+      <a class="btn primary" href="#demo">Try the demo</a>
+    </nav>
+  </div>
+</header>
 
-  <div class="card">
-    <h2>Try the model</h2>
-    <label for="file">1. Choose an MRI file (.nii, .nii.gz, .mha or .nrrd)</label>
-    <input id="file" type="file" accept=".nii,.gz,.mha,.nrrd">
-    <label for="model">2. Choose a model</label>
-    <select id="model">
-      <option>Reliability-weighted (E3)</option>
-      <option>Baseline (E0)</option>
-    </select>
-    <button id="go">Generate synthetic CT</button>
-    <div id="status" role="status"></div>
-    <div id="result" hidden>
-      <img id="preview" alt="Top row: MRI slices. Bottom row: synthetic CT slices.">
-      <p id="info" class="muted"></p>
-      <a id="download" class="dl" download>Download synthetic CT (.nii.gz)</a>
+<main id="top">
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow">Research demo</span>
+        <h1>Turn an MRI into a synthetic CT in seconds.</h1>
+        <p class="lead">SCTREL is a deep-learning model that predicts a CT scan, in Hounsfield units, from an MRI volume. It is trained with a loss that trusts each voxel according to how reliable its MRI-to-CT registration is.</p>
+        <div class="cta">
+          <a class="btn primary" href="#demo">Upload an MRI</a>
+          <a class="btn ghost" href="#how">See how it works</a>
+        </div>
+        <div class="facts">
+          <div><b>3 body regions</b>Head and neck, thorax, abdomen</div>
+          <div><b>2.5D U-Net++</b>ResNet-34 encoder</div>
+          <div><b>SynthRAD2025</b>Training data</div>
+        </div>
+      </div>
+      <figure class="visual">
+        <svg viewBox="0 0 420 230" role="img" aria-label="Diagram: an MRI slice goes through the SCTREL network and becomes a synthetic CT slice">
+          <defs>
+            <radialGradient id="mr" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#cfd6e2"/><stop offset=".6" stop-color="#77839a"/><stop offset="1" stop-color="#2a3346"/></radialGradient>
+            <linearGradient id="net" x1="0" x2="1"><stop offset="0" stop-color="#0b5cff"/><stop offset="1" stop-color="#5aa0ff"/></linearGradient>
+          </defs>
+          <rect x="10" y="20" width="130" height="150" rx="14" fill="#0b1220"/>
+          <ellipse cx="75" cy="95" rx="50" ry="60" fill="url(#mr)"/>
+          <ellipse cx="60" cy="85" rx="14" ry="20" fill="#323c52" opacity=".8"/><ellipse cx="92" cy="85" rx="14" ry="20" fill="#323c52" opacity=".8"/>
+          <circle cx="75" cy="130" r="9" fill="#dfe5ef" opacity=".7"/>
+          <text x="75" y="200" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">MRI</text>
+          <g stroke="url(#net)" stroke-width="2" opacity=".55">
+            <line x1="172" y1="60" x2="210" y2="80"/><line x1="172" y1="60" x2="210" y2="110"/><line x1="172" y1="95" x2="210" y2="80"/><line x1="172" y1="95" x2="210" y2="110"/><line x1="172" y1="130" x2="210" y2="80"/><line x1="172" y1="130" x2="210" y2="110"/>
+            <line x1="210" y1="80" x2="248" y2="60"/><line x1="210" y1="80" x2="248" y2="95"/><line x1="210" y1="80" x2="248" y2="130"/><line x1="210" y1="110" x2="248" y2="60"/><line x1="210" y1="110" x2="248" y2="95"/><line x1="210" y1="110" x2="248" y2="130"/>
+          </g>
+          <g fill="url(#net)"><circle cx="172" cy="60" r="8"/><circle cx="172" cy="95" r="8"/><circle cx="172" cy="130" r="8"/><circle cx="210" cy="80" r="8"/><circle cx="210" cy="110" r="8"/><circle cx="248" cy="60" r="8"/><circle cx="248" cy="95" r="8"/><circle cx="248" cy="130" r="8"/></g>
+          <text x="210" y="200" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">U-Net++</text>
+          <rect x="280" y="20" width="130" height="150" rx="14" fill="#0b1220"/>
+          <ellipse cx="345" cy="95" rx="50" ry="60" fill="#6d7686"/>
+          <ellipse cx="345" cy="95" rx="50" ry="60" fill="none" stroke="#f4f6fa" stroke-width="5"/>
+          <ellipse cx="330" cy="85" rx="14" ry="20" fill="#11161f"/><ellipse cx="362" cy="85" rx="14" ry="20" fill="#11161f"/>
+          <circle cx="345" cy="130" r="9" fill="#ffffff"/>
+          <text x="345" y="200" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">Synthetic CT</text>
+        </svg>
+        <figcaption>Illustration only, not a patient image.</figcaption>
+      </figure>
     </div>
   </div>
 
-  <div class="card">
-    <h2>How it works</h2>
-    <ol>
-      <li>Your scan is sent to the model, which runs on Hugging Face Spaces.</li>
-      <li>The scan is resampled to 1 x 1 x 3 mm, the body is outlined, and intensities are normalised.</li>
-      <li>The network predicts the CT slice by slice from 5 neighbouring MRI slices.</li>
-      <li>You get a preview and a file you can open in 3D Slicer or ITK-SNAP.</li>
-    </ol>
-    <p class="muted" style="margin-top:12px">One scan usually takes under a minute, or a few minutes if the free GPU is busy. If nobody has used the demo for a while, the first run also needs about a minute to wake up.</p>
-  </div>
+  <section id="demo" style="padding-top:8px">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Try the model</h2>
+        <p>Upload a 3D MRI volume and download the predicted CT. Nothing to install.</p>
+      </div>
+      <div class="card demo">
+        <div>
+          <p class="step-label">1. Your MRI file</p>
+          <label class="drop" id="drop">
+            <input id="file" type="file" accept=".nii,.gz,.mha,.nrrd">
+            <strong id="dropTitle">Drop a file here or click to choose</strong>
+            <span id="dropHint">.nii, .nii.gz, .mha or .nrrd, up to 200 MB</span>
+          </label>
+          <p class="step-label" style="margin-top:22px">2. Model</p>
+          <div class="seg" role="radiogroup" aria-label="Model">
+            <label><input type="radio" name="model" value="Reliability-weighted (E3)" checked><b>Reliability-weighted</b><small>Our method (E3)</small></label>
+            <label><input type="radio" name="model" value="Baseline (E0)"><b>Baseline</b><small>Standard loss (E0)</small></label>
+          </div>
+          <button id="go" class="btn primary">Generate synthetic CT</button>
+          <div id="status" role="status" aria-live="polite"></div>
+        </div>
+        <div class="out">
+          <div id="empty" class="empty"><div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 4"/></svg>
+            <div>Your result will appear here.<br>MRI slices on top, synthetic CT below.</div>
+          </div></div>
+          <div id="result" hidden>
+            <img id="preview" alt="Top row: three MRI slices. Bottom row: the matching synthetic CT slices.">
+            <p id="info"></p>
+            <a id="download" class="btn primary" download>Download synthetic CT (.nii.gz)</a>
+          </div>
+        </div>
+      </div>
+      <p class="notice" style="margin-top:18px"><b>Research use only.</b> SCTREL is not a medical device and must not be used for diagnosis or treatment planning. Remove patient names and IDs from files before uploading.</p>
+    </div>
+  </section>
 
-  <footer>
-    Hidayat Ullah, Ghani Ahmad, Aswerah Rehman, Obaidullah Miakhil, Abid Ali. School of Computing Sciences, PAF-IAST, Haripur, Pakistan.<br>
-    Trained on SynthRAD2025 Task 1 (CC BY-NC 4.0). Non-commercial research use.
-    <a id="spacelink" href="#">Open the model on Hugging Face</a>
-  </footer>
+  <section id="how">
+    <div class="wrap">
+      <div class="section-head"><h2>How it works</h2><p>From upload to result in four steps.</p></div>
+      <div class="grid4">
+        <div class="card tile"><div class="num">1</div><h3>Upload</h3><p>Your MRI volume is sent over an encrypted connection to the model, which runs on Hugging Face Spaces.</p></div>
+        <div class="card tile"><div class="num">2</div><h3>Prepare</h3><p>The scan is resampled to 1 x 1 x 3 mm, the body is outlined, and intensities are normalised.</p></div>
+        <div class="card tile"><div class="num">3</div><h3>Predict</h3><p>The network predicts each CT slice from five neighbouring MRI slices.</p></div>
+        <div class="card tile"><div class="num">4</div><h3>Download</h3><p>You get a preview and a NIfTI file that opens in 3D Slicer or ITK-SNAP.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="models" style="padding-top:8px">
+    <div class="wrap">
+      <div class="section-head"><h2>Two models to compare</h2><p>Same architecture and training data. Only the loss function differs.</p></div>
+      <div class="grid2">
+        <div class="card tile"><span class="tag">Our method</span><h3>Reliability-weighted (E3)</h3><p>MRI and CT are never perfectly aligned. We register each pair with two independent methods and measure where they disagree. During training, voxels with unreliable alignment count less, so the model is less affected by registration error.</p></div>
+        <div class="card tile"><span class="tag plain">Baseline</span><h3>Uniform loss (E0)</h3><p>The standard approach: every voxel inside the body counts equally in the L1 loss. It is included so you can compare both outputs on the same scan.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="team" style="padding-top:8px">
+    <div class="wrap">
+      <div class="section-head"><h2>Team</h2><p>School of Computing Sciences, Pak-Austria Fachhochschule: Institute of Applied Sciences and Technology (PAF-IAST), Haripur, Pakistan.</p></div>
+      <div class="team"><span>Hidayat Ullah</span><span>Ghani Ahmad</span><span>Aswerah Rehman</span><span>Obaidullah Miakhil</span><span>Dr Abid Ali</span></div>
+    </div>
+  </section>
 </main>
+
+<footer>
+  <div class="wrap">
+    <div>SCTREL. Trained on SynthRAD2025 Task 1 (CC BY-NC 4.0). Non-commercial research use.</div>
+    <div><a id="spacelink" href="#">Model on Hugging Face</a></div>
+  </div>
+</footer>
 
 <script type="module">
   import { Client, handle_file } from "https://cdn.jsdelivr.net/npm/@gradio/client/dist/index.min.js";
   const SPACE = "hidayatullah099/sctrel-mri-to-ct";      // the Hugging Face Space that runs the model
   const $ = (id) => document.getElementById(id);
   $("spacelink").href = "https://huggingface.co/spaces/" + SPACE;
-  const say = (t, err = false) => { $("status").textContent = t; $("status").className = err ? "err" : ""; };
+  const say = (t, kind = "") => {
+    const s = $("status"); s.className = kind === "err" ? "err" : ""; s.textContent = "";
+    if (kind === "busy") { const sp = document.createElement("span"); sp.className = "spin"; s.append(sp); }
+    s.append(t);
+  };
+  const drop = $("drop"), input = $("file");
+  const showFile = () => {
+    const f = input.files[0]; drop.classList.toggle("has", !!f);
+    $("dropTitle").textContent = f ? f.name : "Drop a file here or click to choose";
+    $("dropHint").textContent = f ? (f.size / 1048576).toFixed(1) + " MB. Click to choose another file." : ".nii, .nii.gz, .mha or .nrrd, up to 200 MB";
+  };
+  input.addEventListener("change", showFile);
+  ["dragenter", "dragover"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", (ev) => { if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; showFile(); } });
 
   $("go").addEventListener("click", async () => {
-    const file = $("file").files[0];
-    if (!file) return say("Please choose an MRI file first.", true);
-    if (file.size > 200 * 1024 * 1024) return say("That file is larger than 200 MB. Please use a smaller scan.", true);
-    $("go").disabled = true; $("result").hidden = true;
+    const file = input.files[0];
+    if (!file) return say("Please choose an MRI file first.", "err");
+    if (!/\.(nii|nii\.gz|mha|nrrd)$/i.test(file.name)) return say("This file type is not supported. Use .nii, .nii.gz, .mha or .nrrd.", "err");
+    if (file.size > 200 * 1024 * 1024) return say("That file is larger than 200 MB. Please use a smaller scan.", "err");
+    const model = document.querySelector('input[name="model"]:checked').value;
+    $("go").disabled = true;
     const t0 = Date.now();
-    const tick = setInterval(() => say(`Working... ${Math.round((Date.now() - t0) / 1000)} s. This can take a few minutes, please keep the page open.`), 1000);
+    const tick = setInterval(() => say(`Working, ${Math.round((Date.now() - t0) / 1000)} s. Please keep this page open.`, "busy"), 1000);
+    say("Connecting to the model.", "busy");
     try {
-      say("Connecting to the model...");
       const client = await Client.connect(SPACE);
-      const res = await client.predict("/predict", [handle_file(file), $("model").value]);
+      const res = await client.predict("/predict", [handle_file(file), model]);
       const [img, nii, info] = res.data;
-      $("preview").src = img.url;
-      $("download").href = nii.url;
-      $("info").textContent = String(info).replace(/\*\*/g, "");
-      $("result").hidden = false;
-      clearInterval(tick); say("Done.");
+      $("preview").src = img.url; $("download").href = nii.url;
+      $("info").textContent = String(info).split("\n")[0].replace(/\*\*/g, "");
+      $("empty").hidden = true; $("result").hidden = false;
+      clearInterval(tick); say(`Done in ${Math.round((Date.now() - t0) / 1000)} s.`);
     } catch (e) {
       clearInterval(tick);
-      say("Something went wrong: " + (e?.message || e) + " Please try again in a minute.", true);
+      say("Something went wrong: " + (e?.message || e) + ". Please try again in a minute.", "err");
     } finally { $("go").disabled = false; }
   });
 </script>
