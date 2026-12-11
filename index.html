@@ -3,319 +3,453 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SCTREL | MRI to Synthetic CT</title>
-<meta name="description" content="SCTREL turns an MRI volume into a synthetic CT with a reliability-weighted U-Net++ trained on SynthRAD2025. Research demo.">
-<meta name="theme-color" content="#0b1f3a">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b5cff'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<title>SCTREL: MRI to Synthetic CT</title>
+<meta name="description" content="SCTREL generates Hounsfield-unit synthetic CT volumes from MRI with a 2.5D U-Net++ trained with a registration-reliability-weighted loss on SynthRAD2025 Task 1. Research demo.">
+<meta name="theme-color" content="#090f1c">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f86ff'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23090f1c' stroke-width='3'/%3E%3C/svg%3E">
 <style>
-  :root {
-    --bg:#f6f8fb; --surface:#ffffff; --ink:#0b1f3a; --text:#33415a; --muted:#6b7890; --line:#e2e8f0;
-    --brand:#0b5cff; --brand-ink:#0846c4; --brand-soft:#eaf1ff; --ok:#0f9d6b; --warn-bg:#fff7e6; --warn-line:#f2d291; --warn-ink:#7a5200;
-    --err:#c62828; --radius:16px; --shadow:0 1px 2px rgba(11,31,58,.05), 0 12px 32px -12px rgba(11,31,58,.14);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#0a1220; --surface:#111b2e; --ink:#f1f5fd; --text:#c4cfe3; --muted:#8c9ab5; --line:#22304a;
-      --brand:#5b93ff; --brand-ink:#7fabff; --brand-soft:#16264a; --ok:#4fd1a1; --warn-bg:#2a2210; --warn-line:#5c4a1a; --warn-ink:#f3d489; --err:#ff8a80;
-      --shadow:0 1px 2px rgba(0,0,0,.3), 0 12px 32px -12px rgba(0,0,0,.6); }
-  }
-  * { box-sizing:border-box; }
-  html { scroll-behavior:smooth; scroll-padding-top:76px; }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; -webkit-font-smoothing:antialiased; }
-  a { color:var(--brand); text-decoration:none; } a:hover { text-decoration:underline; }
-  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
-  h1,h2,h3 { color:var(--ink); line-height:1.15; margin:0; letter-spacing:-.02em; text-wrap:balance; }
-  h2 { font-size:clamp(1.5rem,3vw,2rem); }
-  p { margin:0; text-wrap:pretty; }
-  [hidden] { display:none !important; }
-  :focus-visible { outline:3px solid var(--brand); outline-offset:2px; border-radius:6px; }
+/* ---------- Tokens: calm clinical slate palette ---------- */
+:root{--bg:#090f1c;--card:#11192b;--line:#23314d;--ink:#eef3ff;--muted:#96a8c8;--accent:#4f86ff;--accent-ink:#06122b;
+  --amber:#fbbf24;--ok:#4ade80;--err:#ff8f8f;--r:14px;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+h1,h2,h3{margin:0;line-height:1.2;letter-spacing:-.015em;text-wrap:balance}
+h2{font-size:clamp(1.35rem,2.6vw,1.75rem)}
+h3{font-size:1.02rem}
+p{margin:0;text-wrap:pretty}
+code,.mono{font-family:var(--mono);font-size:.92em}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+.skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;z-index:30;background:var(--card);padding:10px 14px;border-radius:8px}
 
-  header.nav { position:sticky; top:0; z-index:10; background:color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter:saturate(1.4) blur(10px); border-bottom:1px solid var(--line); }
-  .nav .wrap { display:flex; align-items:center; justify-content:space-between; height:64px; }
-  .logo { display:flex; align-items:center; gap:10px; font-weight:700; color:var(--ink); letter-spacing:-.01em; }
-  .logo:hover { text-decoration:none; }
-  .logo i { width:28px; height:28px; border-radius:8px; background:var(--brand); display:grid; place-items:center; }
-  .logo i::after { content:""; width:12px; height:12px; border:2.5px solid #fff; border-radius:50%; }
-  .nav nav { display:flex; gap:26px; align-items:center; font-size:.95rem; }
-  .nav nav a { color:var(--text); } .nav nav a:hover { color:var(--ink); text-decoration:none; }
-  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:11px 20px; border-radius:10px; border:1px solid transparent; font:inherit; font-weight:600; cursor:pointer; transition:background .15s, transform .05s; }
-  .btn.primary, .nav nav a.btn.primary { background:var(--brand); color:#fff; } .btn.primary:hover { background:var(--brand-ink); text-decoration:none; }
-  @media (prefers-color-scheme: dark) { .btn.primary, .nav nav a.btn.primary { color:#06122b; } }
-  .btn.ghost { border-color:var(--line); color:var(--ink); background:var(--surface); } .btn.ghost:hover { border-color:var(--brand); text-decoration:none; }
-  .btn:active { transform:translateY(1px); } .btn:disabled { opacity:.6; cursor:wait; }
-  .menu-btn { display:none; width:44px; height:44px; border:1px solid var(--line); border-radius:10px; background:var(--surface); cursor:pointer; padding:0; place-items:center; align-content:center; gap:4px; }
-  .menu-btn span { display:block; width:18px; height:2px; background:var(--ink); border-radius:2px; }
-  @media (max-width:720px){
-    .menu-btn { display:grid; }
-    .nav nav { display:none; position:absolute; top:64px; left:0; right:0; flex-direction:column; align-items:stretch; gap:0; padding:8px 24px 18px; background:var(--bg); border-bottom:1px solid var(--line); box-shadow:var(--shadow); }
-    .nav nav.open { display:flex; }
-    .nav nav a { padding:14px 4px; font-size:1.05rem; border-bottom:1px solid var(--line); }
-    .nav nav a.btn { margin-top:14px; border-bottom:0; padding:14px; }
-    .wrap { padding:0 18px; }
-    section { padding:40px 0; }
-    .hero p.lead { font-size:1.05rem; }
-    .cta .btn { flex:1 1 100%; padding:14px; }
-    .facts { display:grid; grid-template-columns:1fr; gap:14px; margin-top:28px; }
-    .demo > div { padding:20px; }
-    .seg { grid-template-columns:1fr; }
-    #download { width:100%; }
-    footer .wrap { flex-direction:column; }
-  }
-  @media (min-width:1280px){ .wrap { max-width:1160px; } .hero { padding:96px 0 72px; } }
+/* ---------- Header ---------- */
+.top{position:sticky;top:0;z-index:20;background:rgba(9,15,28,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:60px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink);text-decoration:none}
+.logo i{width:26px;height:26px;border-radius:8px;background:var(--accent);display:grid;place-items:center}
+.logo i::after{content:"";width:11px;height:11px;border:2.5px solid var(--bg);border-radius:50%}
+.top nav{display:flex;gap:22px;font-size:.93rem;overflow-x:auto}
+.top nav a{color:var(--muted);text-decoration:none;white-space:nowrap;padding:8px 0}
+.top nav a:hover{color:var(--ink)}
 
-  .hero { padding:72px 0 56px; }
-  .hero .wrap { display:grid; grid-template-columns:1.1fr .9fr; gap:48px; align-items:center; }
-  .eyebrow { display:inline-block; font-size:.8rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--brand); background:var(--brand-soft); padding:6px 12px; border-radius:999px; margin-bottom:18px; }
-  .hero h1 { font-size:clamp(2.2rem,5.2vw,3.5rem); }
-  .hero p.lead { font-size:1.15rem; margin:18px 0 28px; max-width:34em; }
-  .cta { display:flex; gap:12px; flex-wrap:wrap; }
-  .facts { display:flex; gap:28px; flex-wrap:wrap; margin-top:36px; padding-top:24px; border-top:1px solid var(--line); }
-  .facts div { font-size:.9rem; color:var(--muted); } .facts b { display:block; color:var(--ink); font-size:1.05rem; }
-  .visual { background:var(--surface); border:1px solid var(--line); border-radius:20px; box-shadow:var(--shadow); padding:22px; margin:0; color:var(--ink); }
-  .visual svg { width:100%; height:auto; display:block; }
-  .visual figcaption { font-size:.85rem; color:var(--muted); text-align:center; margin-top:10px; }
-  @media (max-width:860px){ .hero { padding:44px 0 36px; } .hero .wrap { grid-template-columns:1fr; } }
+/* ---------- Hero ---------- */
+.hero{padding:56px 0 28px}
+.hero h1{font-size:clamp(2rem,4.8vw,3.1rem);max-width:17em}
+.hero .lead{font-size:1.1rem;color:var(--muted);max-width:44em;margin:16px 0 22px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0 0 24px}
+.pills li{font-family:var(--mono);font-size:.82rem;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card)}
+.safety{border:1px solid rgba(251,191,36,.55);border-left:4px solid var(--amber);background:rgba(251,191,36,.06);border-radius:10px;padding:12px 16px;font-size:.93rem}
+.safety b{color:var(--amber)}
 
-  section { padding:56px 0; }
-  .section-head { max-width:40em; margin-bottom:28px; } .section-head p { margin-top:10px; color:var(--muted); }
-  .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); }
+/* ---------- Buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);
+  background:transparent;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.1)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
 
-  .demo { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,6fr); }
-  .demo > div { padding:28px; } .demo .out { border-left:1px solid var(--line); background:color-mix(in srgb, var(--bg) 60%, var(--surface)); border-radius:0 var(--radius) var(--radius) 0; }
-  @media (max-width:860px){ .demo { grid-template-columns:1fr; } .demo .out { border-left:0; border-top:1px solid var(--line); border-radius:0 0 var(--radius) var(--radius); } }
-  .step-label { font-size:.8rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; }
-  .drop { display:block; position:relative; border:2px dashed var(--line); border-radius:14px; padding:26px 18px; text-align:center; cursor:pointer; transition:border-color .15s, background .15s; }
-  .drop:hover, .drop.over { border-color:var(--brand); background:var(--brand-soft); }
-  .drop:has(input:focus-visible) { outline:3px solid var(--brand); outline-offset:2px; }
-  .drop input { position:absolute; opacity:0; width:1px; height:1px; }
-  .drop strong { color:var(--ink); display:block; overflow-wrap:anywhere; } .drop span { font-size:.9rem; color:var(--muted); }
-  .drop.has strong { color:var(--ok); }
-  .seg { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:22px; }
-  .seg label { position:relative; border:1px solid var(--line); border-radius:12px; padding:12px 14px; cursor:pointer; display:block; }
-  .seg input { position:absolute; opacity:0; }
-  .seg label:has(input:checked) { border-color:var(--brand); background:var(--brand-soft); box-shadow:0 0 0 1px var(--brand) inset; }
-  .seg label:has(input:focus-visible) { outline:3px solid var(--brand); outline-offset:2px; }
-  .seg b { color:var(--ink); display:block; font-size:.95rem; } .seg small { color:var(--muted); }
-  #go { width:100%; padding:14px; font-size:1.02rem; }
-  #status { margin-top:14px; min-height:1.6em; font-size:.95rem; color:var(--muted); display:flex; gap:10px; align-items:center; font-variant-numeric:tabular-nums; }
-  #status.err { color:var(--err); }
-  .spin { width:16px; height:16px; border:2.5px solid var(--line); border-top-color:var(--brand); border-radius:50%; animation:r .8s linear infinite; flex:none; }
-  @keyframes r { to { transform:rotate(360deg); } }
-  @media (prefers-reduced-motion:reduce){ .spin { animation:none; } html { scroll-behavior:auto; } }
-  .empty { height:100%; min-height:260px; display:grid; place-items:center; text-align:center; color:var(--muted); font-size:.95rem; }
-  .empty svg { width:56px; height:56px; opacity:.5; margin-bottom:10px; }
-  #result img { width:100%; border-radius:12px; background:#000; display:block; }
-  #info { font-size:.9rem; color:var(--muted); margin:12px 0 16px; }
+/* ---------- Workspace ---------- */
+section{padding:44px 0}
+.head{margin-bottom:22px;max-width:46em}.head p{color:var(--muted);margin-top:8px}
+.work{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px;align-items:start}
+.panel{padding:24px}
+.label{font-size:.76rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.drop{display:block;position:relative;border:2px dashed var(--line);border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over,.drop:has(input:focus-visible){border-color:var(--accent);background:rgba(79,134,255,.08)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop strong{display:block;overflow-wrap:anywhere}
+.drop span{font-size:.88rem;color:var(--muted)}
+.drop.has{border-style:solid;border-color:var(--ok)}
+.models{border:0;padding:0;margin:22px 0;display:grid;gap:10px}
+.models label{position:relative;display:block;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer}
+.models input{position:absolute;opacity:0}
+.models label:has(input:checked){border-color:var(--accent);background:rgba(79,134,255,.1)}
+.models label:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
+.models b{display:block}.models small{color:var(--muted);font-size:.86rem;line-height:1.45;display:block}
+.actions{display:flex;gap:10px}.actions .primary{flex:1}
+.stages{list-style:none;margin:18px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;font-size:.9rem;display:grid;gap:7px}
+.stages li{display:flex;gap:10px;align-items:center;color:var(--muted)}
+.stages li::before{content:"";width:10px;height:10px;border-radius:50%;border:2px solid var(--line);flex:none}
+.stages li.done{color:var(--ink)}.stages li.done::before{background:var(--ok);border-color:var(--ok)}
+.stages li.now{color:var(--ink);font-weight:600}.stages li.now::before{border-color:var(--accent);border-top-color:transparent;animation:spin .8s linear infinite}
+.stages li.fail::before{background:var(--err);border-color:var(--err)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.status{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:.92rem;min-height:1.6em}
+.status.err #msg{color:var(--err)}
+#timer{font-family:var(--mono);color:var(--muted);white-space:nowrap}
+.guide{display:grid;gap:14px;font-size:.93rem}
+.guide dl{margin:0;display:grid;gap:12px}.guide dt{font-weight:600}.guide dd{margin:2px 0 0;color:var(--muted)}
+.shot{display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:10px;background:#000;cursor:zoom-in;overflow:hidden}
+.shot img{display:block;width:100%;height:auto}
+.meta{margin:16px 0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:.9rem}
+.meta dt{color:var(--muted)}.meta dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+#download{width:100%}
 
-  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
-  .grid2 { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
-  @media (max-width:860px){ .grid4 { grid-template-columns:repeat(2,1fr); } }
-  @media (max-width:560px){ .grid4, .grid2 { grid-template-columns:1fr; } }
-  .tile { padding:22px; } .tile h3 { font-size:1.05rem; margin-bottom:8px; } .tile p { font-size:.95rem; }
-  .num { width:34px; height:34px; border-radius:10px; background:var(--brand-soft); color:var(--brand); font-weight:700; display:grid; place-items:center; margin-bottom:14px; }
-  .tag { display:inline-block; font-size:.75rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:4px 10px; border-radius:999px; background:var(--brand-soft); color:var(--brand); margin-bottom:12px; }
-  .tag.plain { background:var(--bg); color:var(--muted); border:1px solid var(--line); }
-  .people { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:16px; } .people.two { grid-template-columns:repeat(2,1fr); }
-  .person { padding:20px 22px; } .person h3 { font-size:1.1rem; margin-bottom:4px; } .person p { font-size:.9rem; color:var(--muted); }
-  @media (max-width:720px){ .people, .people.two { grid-template-columns:1fr; } }
-  .team { display:flex; flex-wrap:wrap; gap:10px; margin-top:6px; }
-  .team span small { display:block; font-size:.74rem; font-weight:400; opacity:.65; margin-top:1px; }
-  .team span { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:8px 16px; color:var(--ink); font-weight:500; font-size:.95rem; }
-  .notice { background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--warn-ink); border-radius:12px; padding:14px 18px; font-size:.93rem; }
-  footer { border-top:1px solid var(--line); padding:28px 0 40px; font-size:.88rem; color:var(--muted); }
-  footer .wrap { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+/* ---------- Lightbox ---------- */
+dialog{border:1px solid var(--line);border-radius:12px;background:#000;padding:0;max-width:96vw;max-height:94vh;color:var(--ink)}
+dialog::backdrop{background:rgba(3,6,12,.86)}
+dialog img{display:block;max-width:96vw;max-height:calc(94vh - 56px);margin:auto}
+dialog form{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 8px 8px 14px;background:var(--card);font-size:.88rem}
+
+/* ---------- Content blocks ---------- */
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tile{padding:22px}.tile h3{margin-bottom:8px}.tile p,.tile li{font-size:.94rem;color:var(--muted)}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;gap:14px}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;gap:14px;font-size:.95rem;color:var(--muted)}
+ol.steps li::before{content:counter(s);width:34px;height:34px;border-radius:10px;background:rgba(79,134,255,.14);color:var(--accent);font-weight:700;display:grid;place-items:center;font-family:var(--mono)}
+ol.steps b{color:var(--ink)}
+ul.plain{margin:0;padding-left:18px;display:grid;gap:8px}
+.limits{border-color:rgba(251,191,36,.45)}
+.people{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0}
+.people li{border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:.92rem;background:var(--card)}
+.people small{color:var(--muted);margin-left:6px}
+pre{margin:0;padding:16px;overflow-x:auto;font:.82rem/1.55 var(--mono);color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:10px}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;font-size:.86rem;color:var(--muted)}
+
+/* ---------- Responsive ---------- */
+@media (max-width:860px){.work,.g2,.g3{grid-template-columns:1fr}.hero{padding:36px 0 20px}section{padding:34px 0}}
+@media (max-width:560px){.wrap{padding:0 16px}.panel,.tile{padding:18px}.actions{flex-direction:column}.top nav{gap:16px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.stages li.now::before{animation:none}}
 </style>
 </head>
 <body>
+<a class="skip" href="#workspace">Skip to the inference workspace</a>
 
-<header class="nav">
+<header class="top">
   <div class="wrap">
-    <a class="logo" href="#top" aria-label="SCTREL home"><i></i>SCTREL</a>
-    <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
-    <nav id="menu">
-      <a href="#how">How it works</a>
-      <a href="#models">Models</a>
-      <a href="#team">Team</a>
-      <a class="btn primary" href="#demo">Try the demo</a>
+    <a class="logo" href="#top"><i aria-hidden="true"></i>SCTREL</a>
+    <nav aria-label="Sections">
+      <a href="#workspace">Workspace</a>
+      <a href="#guide">User guide</a>
+      <a href="#pipeline">Pipeline</a>
+      <a href="#limits">Limitations</a>
+      <a href="#cite">Cite</a>
     </nav>
   </div>
 </header>
 
 <main id="top">
+  <!-- Hero and safety banner -->
   <div class="hero">
     <div class="wrap">
-      <div>
-        <span class="eyebrow">Research demo</span>
-        <h1>Turn an MRI into a synthetic CT in seconds.</h1>
-        <p class="lead">SCTREL is a deep-learning model that predicts a CT scan, in Hounsfield units, from an MRI volume. It is trained with a loss that trusts each voxel according to how reliable its MRI-to-CT registration is.</p>
-        <div class="cta">
-          <a class="btn primary" href="#demo">Upload an MRI</a>
-          <a class="btn ghost" href="#how">See how it works</a>
-        </div>
-        <div class="facts">
-          <div><b>3 body regions</b>Head and neck, thorax, abdomen</div>
-          <div><b>2.5D U-Net++</b>ResNet-34 encoder</div>
-          <div><b>SynthRAD2025</b>Training data</div>
-        </div>
-      </div>
-      <figure class="visual">
-        <svg viewBox="0 0 420 230" role="img" aria-label="Diagram: an MRI slice goes through the SCTREL network and becomes a synthetic CT slice">
-          <defs>
-            <radialGradient id="mr" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#cfd6e2"/><stop offset=".6" stop-color="#77839a"/><stop offset="1" stop-color="#2a3346"/></radialGradient>
-            <linearGradient id="net" x1="0" x2="1"><stop offset="0" stop-color="#0b5cff"/><stop offset="1" stop-color="#5aa0ff"/></linearGradient>
-          </defs>
-          <rect x="10" y="20" width="130" height="150" rx="14" fill="#0b1220"/>
-          <ellipse cx="75" cy="95" rx="50" ry="60" fill="url(#mr)"/>
-          <ellipse cx="60" cy="85" rx="14" ry="20" fill="#323c52" opacity=".8"/><ellipse cx="92" cy="85" rx="14" ry="20" fill="#323c52" opacity=".8"/>
-          <circle cx="75" cy="130" r="9" fill="#dfe5ef" opacity=".7"/>
-          <text x="75" y="200" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">MRI</text>
-          <g stroke="url(#net)" stroke-width="2" opacity=".55">
-            <line x1="172" y1="60" x2="210" y2="80"/><line x1="172" y1="60" x2="210" y2="110"/><line x1="172" y1="95" x2="210" y2="80"/><line x1="172" y1="95" x2="210" y2="110"/><line x1="172" y1="130" x2="210" y2="80"/><line x1="172" y1="130" x2="210" y2="110"/>
-            <line x1="210" y1="80" x2="248" y2="60"/><line x1="210" y1="80" x2="248" y2="95"/><line x1="210" y1="80" x2="248" y2="130"/><line x1="210" y1="110" x2="248" y2="60"/><line x1="210" y1="110" x2="248" y2="95"/><line x1="210" y1="110" x2="248" y2="130"/>
-          </g>
-          <g fill="url(#net)"><circle cx="172" cy="60" r="8"/><circle cx="172" cy="95" r="8"/><circle cx="172" cy="130" r="8"/><circle cx="210" cy="80" r="8"/><circle cx="210" cy="110" r="8"/><circle cx="248" cy="60" r="8"/><circle cx="248" cy="95" r="8"/><circle cx="248" cy="130" r="8"/></g>
-          <text x="210" y="200" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">U-Net++</text>
-          <rect x="280" y="20" width="130" height="150" rx="14" fill="#0b1220"/>
-          <ellipse cx="345" cy="95" rx="50" ry="60" fill="#6d7686"/>
-          <ellipse cx="345" cy="95" rx="50" ry="60" fill="none" stroke="#f4f6fa" stroke-width="5"/>
-          <ellipse cx="330" cy="85" rx="14" ry="20" fill="#11161f"/><ellipse cx="362" cy="85" rx="14" ry="20" fill="#11161f"/>
-          <circle cx="345" cy="130" r="9" fill="#ffffff"/>
-          <text x="345" y="200" text-anchor="middle" font-size="15" font-weight="600" fill="currentColor">Synthetic CT</text>
-        </svg>
-        <figcaption>Illustration only, not a patient image.</figcaption>
-      </figure>
+      <h1>SCTREL: MRI to Synthetic CT</h1>
+      <p class="lead">A research tool that generates a synthetic CT volume in Hounsfield units (HU) from a 3D MRI volume of the head and neck, thorax or abdomen. Upload a scan, pick a model, and download the result.</p>
+      <ul class="pills" aria-label="Model facts">
+        <li>2.5D U-Net++</li><li>SynthRAD2025 Task 1</li><li>1&times;1&times;3 mm</li><li>HU Output</li>
+      </ul>
+      <p class="safety" role="note"><b>Research use only. Not for diagnosis or treatment.</b> SCTREL is not a medical device. Upload only anonymized volumes: remove patient names, IDs and dates from files before uploading.</p>
     </div>
   </div>
 
-  <section id="demo" style="padding-top:8px">
+  <!-- Interactive inference workspace -->
+  <section id="workspace" aria-labelledby="ws-h">
     <div class="wrap">
-      <div class="section-head">
-        <h2>Try the model</h2>
-        <p>Upload a 3D MRI volume and download the predicted CT. Nothing to install.</p>
-      </div>
-      <div class="card demo">
-        <div>
-          <p class="step-label">1. Your MRI file</p>
+      <div class="head"><h2 id="ws-h">Inference workspace</h2><p>Runs on a Hugging Face Space. Nothing to install.</p></div>
+      <div class="work" id="work" aria-busy="false">
+
+        <div class="card panel">
+          <p class="label" id="in-l">1. MRI volume</p>
           <label class="drop" id="drop">
-            <input id="file" type="file" accept=".nii,.gz,.mha,.nrrd">
+            <input id="file" type="file" accept=".nii,.gz,.mha,.nrrd" aria-labelledby="in-l dropTitle">
             <strong id="dropTitle">Drop a file here or click to choose</strong>
-            <span id="dropHint">.nii, .nii.gz, .mha or .nrrd, up to 200 MB</span>
+            <span id="dropHint" class="mono">.nii &middot; .nii.gz &middot; .mha &middot; .nrrd &middot; max 200 MB</span>
           </label>
-          <p class="step-label" style="margin-top:22px">2. Model</p>
-          <div class="seg" role="radiogroup" aria-label="Model">
-            <label><input type="radio" name="model" value="Reliability-weighted (E3)" checked><b>Reliability-weighted</b><small>Our method (E3)</small></label>
-            <label><input type="radio" name="model" value="Baseline (E0)"><b>Baseline</b><small>Standard loss (E0)</small></label>
+
+          <fieldset class="models">
+            <legend class="label">2. Model</legend>
+            <label><input type="radio" name="model" value="Reliability-weighted (E3)" checked>
+              <b>Reliability-weighted (E3)</b>
+              <small>Our method. Voxels where the MRI-to-CT registration is unreliable count less during training, which makes the model less sensitive to misaligned training pairs.</small></label>
+            <label><input type="radio" name="model" value="Baseline (E0)">
+              <b>Baseline (E0)</b>
+              <small>Same network trained with the standard unweighted L1 loss. Use it as the comparison.</small></label>
+          </fieldset>
+
+          <div class="actions">
+            <button id="run" class="btn primary" type="button">Generate Synthetic CT</button>
+            <button id="reset" class="btn" type="button">Reset</button>
           </div>
-          <button id="go" class="btn primary">Generate synthetic CT</button>
-          <div id="status" role="status" aria-live="polite"></div>
+
+          <ol class="stages" id="stages" aria-label="Progress">
+            <li>1. Validating scan</li>
+            <li>2. Waking / connecting to Hugging Face Space</li>
+            <li>3. Running 2.5D U-Net++ inference</li>
+            <li>4. Rendering sCT preview &amp; volume</li>
+          </ol>
+          <div class="status" id="status"><span id="msg" role="status" aria-live="polite">Ready.</span><span id="timer" aria-hidden="true">0.0 s</span></div>
         </div>
-        <div class="out">
-          <div id="empty" class="empty"><div>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 4"/></svg>
-            <div>Your result will appear here.<br>MRI slices on top, synthetic CT below.</div>
-          </div></div>
+
+        <div class="card panel">
+          <p class="label">Results &amp; inspection</p>
+          <div id="empty" class="guide">
+            <p class="muted">Your result will appear here after a run.</p>
+            <dl>
+              <div><dt>Expected input</dt><dd>One anonymized 3D MRI volume as <code>.nii.gz</code>, <code>.nii</code>, <code>.mha</code> or <code>.nrrd</code>. Head and neck, thorax or abdomen.</dd></div>
+              <div><dt>Output 1: comparison image</dt><dd>A PNG with three MRI slices on top and the matching synthetic CT slices below.</dd></div>
+              <div><dt>Output 2: HU volume</dt><dd>A <code>.nii.gz</code> synthetic CT on the grid of your upload, ready for 3D Slicer or ITK-SNAP.</dd></div>
+            </dl>
+          </div>
           <div id="result" hidden>
-            <img id="preview" alt="Top row: three MRI slices. Bottom row: the matching synthetic CT slices.">
-            <p id="info"></p>
+            <button class="shot" id="zoom" type="button" aria-label="Open the comparison image full screen">
+              <img id="preview" alt="Comparison image. Top row: three axial MRI slices. Bottom row: the synthetic CT predicted for the same slices, shown with a 2000 HU window.">
+            </button>
+            <dl class="meta" id="meta"></dl>
             <a id="download" class="btn primary" download>Download synthetic CT (.nii.gz)</a>
           </div>
         </div>
       </div>
-      <p class="notice" style="margin-top:18px"><b>Research use only.</b> SCTREL is not a medical device and must not be used for diagnosis or treatment planning. Remove patient names and IDs from files before uploading.</p>
     </div>
   </section>
 
-  <section id="how">
+  <!-- User guide -->
+  <section id="guide" aria-labelledby="g-h">
     <div class="wrap">
-      <div class="section-head"><h2>How it works</h2><p>From upload to result in four steps.</p></div>
-      <div class="grid4">
-        <div class="card tile"><div class="num">1</div><h3>Upload</h3><p>Your MRI volume is sent over an encrypted connection to the model, which runs on Hugging Face Spaces.</p></div>
-        <div class="card tile"><div class="num">2</div><h3>Prepare</h3><p>The scan is resampled to 1 x 1 x 3 mm, the body is outlined, and intensities are normalised.</p></div>
-        <div class="card tile"><div class="num">3</div><h3>Predict</h3><p>The network predicts each CT slice from five neighbouring MRI slices.</p></div>
-        <div class="card tile"><div class="num">4</div><h3>Download</h3><p>You get a preview and a NIfTI file that opens in 3D Slicer or ITK-SNAP.</p></div>
+      <div class="head"><h2 id="g-h">How to run a scan</h2></div>
+      <ol class="steps">
+        <li><span><b>Prepare the volume.</b> Export one 3D MRI series as NIfTI, MetaImage or NRRD and strip all patient identifiers. Any voxel spacing is accepted; it is resampled for you.</span></li>
+        <li><span><b>Choose a model.</b> Start with Reliability-weighted (E3). Run Baseline (E0) on the same file if you want to compare the two outputs.</span></li>
+        <li><span><b>Generate.</b> A typical run takes seconds. If nobody has used the demo recently, the Space is asleep and the first run needs about <span class="mono">60 s</span> to wake up. Keep the page open.</span></li>
+        <li><span><b>Inspect.</b> Click the comparison image to view it full screen. Press <kbd class="mono">Esc</kbd> to close.</span></li>
+        <li><span><b>Open the volume.</b> Load the <code>.nii.gz</code> in <a href="https://www.slicer.org/" rel="noopener">3D Slicer</a> or <a href="http://www.itksnap.org/" rel="noopener">ITK-SNAP</a>. Use a bone window (about <span class="mono">W 2000 / L 300 HU</span>) or a soft-tissue window (about <span class="mono">W 400 / L 40 HU</span>).</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ML pipeline -->
+  <section id="pipeline" aria-labelledby="p-h">
+    <div class="wrap">
+      <div class="head"><h2 id="p-h">End-to-end pipeline</h2><p>What happens to your scan between upload and download.</p></div>
+      <div class="grid g3">
+        <div class="card tile"><h3>1. Resampling</h3><p>The volume is oriented to axial slices and resampled to <span class="mono">1 &times; 1 &times; 3 mm</span>, the grid the models were trained on.</p></div>
+        <div class="card tile"><h3>2. Body masking</h3><p>The body outline is estimated automatically and the volume is cropped to it. Voxels outside the body are set to air, <span class="mono">-1024 HU</span>.</p></div>
+        <div class="card tile"><h3>3. Intensity normalization</h3><p>MRI intensities are clipped to the scan's own <span class="mono">0.5 to 99.5</span> percentiles inside the body, then z-scored. No statistics are shared between scans.</p></div>
+        <div class="card tile"><h3>4. 2.5D inference</h3><p>A U-Net++ with a ResNet-34 encoder predicts each CT slice from a stack of 5 neighbouring MRI slices.</p></div>
+        <div class="card tile"><h3>5. HU output</h3><p>The prediction is mapped to <span class="mono">-1024 to 3071 HU</span> and resampled back onto the grid of your upload.</p></div>
+        <div class="card tile"><h3>Why reliability weighting?</h3><p>Training needs MRI and CT aligned by registration, which is never perfect. Each pair is registered with two independent methods; where they disagree, the voxel is down-weighted in the loss.</p></div>
       </div>
     </div>
   </section>
 
-  <section id="models" style="padding-top:8px">
+  <!-- Limitations -->
+  <section id="limits" aria-labelledby="l-h">
     <div class="wrap">
-      <div class="section-head"><h2>Two models to compare</h2><p>Same architecture and training data. Only the loss function differs.</p></div>
-      <div class="grid2">
-        <div class="card tile"><span class="tag">Our method</span><h3>Reliability-weighted (E3)</h3><p>MRI and CT are never perfectly aligned. We register each pair with two independent methods and measure where they disagree. During training, voxels with unreliable alignment count less, so the model is less affected by registration error.</p></div>
-        <div class="card tile"><span class="tag plain">Baseline</span><h3>Uniform loss (E0)</h3><p>The standard approach: every voxel inside the body counts equally in the L1 loss. It is included so you can compare both outputs on the same scan.</p></div>
+      <div class="head"><h2 id="l-h">Limitations and research scope</h2></div>
+      <div class="card tile limits">
+        <ul class="plain">
+          <li>Outputs are for research benchmarking only. They are not validated for clinical use, including radiotherapy dose calculation.</li>
+          <li>Trained only on SynthRAD2025 Task 1 (head and neck, thorax, abdomen). Other body regions, sequences or scanners are out of distribution and may give wrong HU values.</li>
+          <li>Sensitive to severe motion artifacts, metal implants and truncated fields of view.</li>
+          <li>The demo estimates the body outline automatically, so results can differ from the paper, where the dataset's body masks were used.</li>
+          <li>No uncertainty map is returned. A plausible-looking image is not evidence that it is correct.</li>
+        </ul>
       </div>
     </div>
   </section>
 
-  <section id="team" style="padding-top:8px">
+  <!-- Citation and team -->
+  <section id="cite" aria-labelledby="c-h">
     <div class="wrap">
-      <div class="section-head"><h2>Team</h2><p>School of Computing Sciences, Pak-Austria Fachhochschule: Institute of Applied Sciences and Technology (PAF-IAST), Haripur, Pakistan.</p></div>
-      <div class="people">
-        <div class="card person"><span class="tag">Project lead</span><h3>Hidayat Ullah</h3><p>School of Computing Sciences, PAF-IAST</p></div>
-        <div class="card person"><span class="tag plain">Team member</span><h3>Ahmad Ghani</h3><p>School of Computing Sciences, PAF-IAST</p></div>
-        <div class="card person"><span class="tag plain">Team member</span><h3>Aswerah Rehman</h3><p>School of Computing Sciences, PAF-IAST</p></div>
-      </div>
-      <div class="people two">
-        <div class="card person"><span class="tag plain">Advisor</span><h3>Dr Abid Ali</h3><p>School of Computing Sciences, PAF-IAST</p></div>
-        <div class="card person"><span class="tag plain">Co-advisor</span><h3>Obaidullah Miakhil</h3><p>School of Computing Sciences, PAF-IAST</p></div>
+      <div class="head"><h2 id="c-h">Cite and credits</h2></div>
+      <div class="grid g2">
+        <div class="card tile">
+          <h3>Citation</h3>
+          <pre id="bib">@misc{sctrel2026,
+  title  = {SCTREL: Registration-Reliability-Weighted
+            Synthetic CT Generation from MRI},
+  author = {Ullah, Hidayat and Ghani, Ahmad and
+            Rehman, Aswerah and Miakhil, Obaidullah and
+            Ali, Abid},
+  year   = {2026},
+  howpublished = {\url{https://huggingface.co/spaces/hidayatullah099/sctrel-mri-to-ct}},
+  note   = {Research demo. Trained on SynthRAD2025 Task 1}
+}</pre>
+          <p style="margin-top:12px;display:flex;gap:12px;align-items:center"><button id="copy" class="btn" type="button">Copy BibTeX</button><span id="copied" class="muted" role="status" aria-live="polite"></span></p>
+        </div>
+        <div class="card tile">
+          <h3>Team</h3>
+          <ul class="people" style="margin-bottom:14px">
+            <li>Hidayat Ullah<small>Project lead</small></li><li>Ahmad Ghani<small>Team member</small></li><li>Aswerah Rehman<small>Team member</small></li>
+            <li>Dr Abid Ali<small>Advisor</small></li><li>Obaidullah Miakhil<small>Co-advisor</small></li>
+          </ul>
+          <p>School of Computing Sciences, Pak-Austria Fachhochschule: Institute of Applied Sciences and Technology (PAF-IAST), Haripur, Pakistan.</p>
+          <p style="margin-top:10px">Trained on <a href="https://synthrad2025.grand-challenge.org/" rel="noopener">SynthRAD2025</a> Task 1, licensed CC BY-NC 4.0. Non-commercial research use.</p>
+          <p style="margin-top:10px"><a href="https://huggingface.co/spaces/hidayatullah099/sctrel-mri-to-ct" rel="noopener">Model Space on Hugging Face</a></p>
+        </div>
       </div>
     </div>
   </section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <div>SCTREL. Trained on SynthRAD2025 Task 1 (CC BY-NC 4.0). Non-commercial research use.</div>
-    <div><a id="spacelink" href="#">Model on Hugging Face</a></div>
-  </div>
-</footer>
+<footer><div class="wrap">SCTREL research demo. Not a medical device. &copy; 2026 the authors, PAF-IAST.</div></footer>
+
+<!-- Full-screen viewer. A native dialog closes on Esc and returns focus by itself. -->
+<dialog id="lightbox" aria-label="Comparison image, full screen">
+  <img id="big" alt="Full-size comparison image: MRI slices on top, synthetic CT slices below.">
+  <form method="dialog"><span class="muted">MRI (top) vs synthetic CT (bottom). Press Esc to close.</span><button class="btn" autofocus>Close</button></form>
+</dialog>
 
 <script type="module">
-  import { Client, handle_file } from "https://cdn.jsdelivr.net/npm/@gradio/client/dist/index.min.js";
-  const SPACE = "hidayatullah099/sctrel-mri-to-ct";      // the Hugging Face Space that runs the model
-  const $ = (id) => document.getElementById(id);
-  $("spacelink").href = "https://huggingface.co/spaces/" + SPACE;
-  const say = (t, kind = "") => {
-    const s = $("status"); s.className = kind === "err" ? "err" : ""; s.textContent = "";
-    if (kind === "busy") { const sp = document.createElement("span"); sp.className = "spin"; s.append(sp); }
-    s.append(t);
-  };
-  const menuBtn = $("menuBtn"), menu = $("menu");
-  menuBtn.addEventListener("click", () => { const o = menu.classList.toggle("open"); menuBtn.setAttribute("aria-expanded", o); });
-  menu.addEventListener("click", (e) => { if (e.target.closest("a")) { menu.classList.remove("open"); menuBtn.setAttribute("aria-expanded", "false"); } });
-  const drop = $("drop"), input = $("file");
-  const showFile = () => {
-    const f = input.files[0]; drop.classList.toggle("has", !!f);
-    $("dropTitle").textContent = f ? f.name : "Drop a file here or click to choose";
-    $("dropHint").textContent = f ? (f.size / 1048576).toFixed(1) + " MB. Click to choose another file." : ".nii, .nii.gz, .mha or .nrrd, up to 200 MB";
-  };
-  input.addEventListener("change", showFile);
-  ["dragenter", "dragover"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
-  ["dragleave", "drop"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", (ev) => { if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; showFile(); } });
+// ---------- Configuration (backend contract) ----------
+const CLIENT_URL = "https://cdn.jsdelivr.net/npm/@gradio/client@2.9.0/dist/index.min.js";
+const SPACE = "hidayatullah099/sctrel-mri-to-ct";
+const MAX_BYTES = 200 * 1024 * 1024;
+const ALLOWED = /\.(nii|nii\.gz|mha|nrrd)$/i;
+const TIMEOUT_MS = 10 * 60 * 1000;        // give up after 10 minutes
 
-  $("go").addEventListener("click", async () => {
-    const file = input.files[0];
-    if (!file) return say("Please choose an MRI file first.", "err");
-    if (!/\.(nii|nii\.gz|mha|nrrd)$/i.test(file.name)) return say("This file type is not supported. Use .nii, .nii.gz, .mha or .nrrd.", "err");
-    if (file.size > 200 * 1024 * 1024) return say("That file is larger than 200 MB. Please use a smaller scan.", "err");
-    const model = document.querySelector('input[name="model"]:checked').value;
-    $("go").disabled = true;
-    const t0 = Date.now();
-    const tick = setInterval(() => say(`Working, ${Math.round((Date.now() - t0) / 1000)} s. Please keep this page open.`, "busy"), 1000);
-    say("Connecting to the model.", "busy");
-    try {
-      const client = await Client.connect(SPACE);
-      const res = await client.predict("/predict", [handle_file(file), model]);
-      const [img, nii, info] = res.data;
-      $("preview").src = img.url; $("download").href = nii.url;
-      $("info").textContent = String(info).split("\n")[0].replace(/\*\*/g, "");
-      $("empty").hidden = true; $("result").hidden = false;
-      clearInterval(tick); say(`Done in ${Math.round((Date.now() - t0) / 1000)} s.`);
-    } catch (e) {
-      clearInterval(tick);
-      say("Something went wrong: " + (e?.message || e) + ". Please try again in a minute.", "err");
-    } finally { $("go").disabled = false; }
-  });
+// ---------- Elements ----------
+const $ = (id) => document.getElementById(id);
+const el = { work: $("work"), drop: $("drop"), file: $("file"), title: $("dropTitle"), hint: $("dropHint"), run: $("run"), reset: $("reset"),
+  stages: [...$("stages").children], status: $("status"), msg: $("msg"), timer: $("timer"), empty: $("empty"), result: $("result"),
+  preview: $("preview"), meta: $("meta"), download: $("download"), zoom: $("zoom"), box: $("lightbox"), big: $("big") };
+const HINT = el.hint.textContent, TITLE = el.title.textContent;
+
+// ---------- State ----------
+let runId = 0;            // increases on every run and reset, so a stale run can never touch the page
+let ticker = null;
+let clientModule = null;  // the Gradio client is loaded only when first needed
+
+// ---------- Small helpers ----------
+const mb = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 2 : 1) + " MB";
+const say = (text, isError = false) => { el.msg.textContent = text; el.status.classList.toggle("err", isError); };
+const stopTimer = () => { clearInterval(ticker); ticker = null; };
+const startTimer = () => {
+  const t0 = performance.now(); stopTimer();
+  ticker = setInterval(() => { el.timer.textContent = ((performance.now() - t0) / 1000).toFixed(1) + " s"; }, 100);
+  return () => (performance.now() - t0) / 1000;
+};
+/** Mark stage n (1 to 4) as running; earlier stages become done. n = 5 marks all done. */
+const setStage = (n, failed = false) => el.stages.forEach((li, i) => {
+  li.className = i + 1 < n ? "done" : i + 1 === n ? (failed ? "fail" : "now") : "";
+});
+const setBusy = (busy) => {
+  el.work.setAttribute("aria-busy", String(busy));
+  el.run.disabled = busy; el.file.disabled = busy;
+  el.run.textContent = busy ? "Working" : "Generate Synthetic CT";
+};
+
+/** Returns an error message for a bad file, or "" when the file is acceptable. */
+function validate(file) {
+  if (!file) return "Choose an MRI file first.";
+  if (!ALLOWED.test(file.name)) return "Unsupported file type. Use .nii, .nii.gz, .mha or .nrrd.";
+  if (file.size === 0) return "This file is empty (0 bytes).";
+  if (file.size > MAX_BYTES) return `This file is ${mb(file.size)}. The limit is 200 MB.`;
+  return "";
+}
+
+/** Show the chosen file's name and size, or the validation problem. */
+function showFile() {
+  const file = el.file.files[0], problem = file ? validate(file) : "";
+  el.drop.classList.toggle("has", !!file && !problem);
+  el.title.textContent = file ? file.name : TITLE;
+  el.hint.textContent = file ? mb(file.size) : HINT;
+  if (file) say(problem || "File ready. Choose a model and generate.", !!problem);
+}
+
+/** Gradio returns a file as an object with a url, or sometimes as a plain string. */
+const urlOf = (item) => (typeof item === "string" ? item : item?.url) || "";
+
+/** Turn the Space's one-line summary into label/value rows. */
+function parseInfo(info, file, seconds) {
+  const rows = [["Input", `${file.name} (${mb(file.size)})`]];
+  const first = String(info ?? "").split("\n")[0].replace(/\*\*/g, "");
+  for (const part of first.split("|")) {
+    const i = part.indexOf(":");
+    if (i > 0) rows.push([part.slice(0, i).trim(), part.slice(i + 1).trim()]);
+  }
+  rows.push(["Total time", seconds.toFixed(1) + " s"], ["Output", "int16 NIfTI, Hounsfield units"]);
+  return rows;
+}
+
+const withTimeout = (promise, ms) => Promise.race([promise,
+  new Promise((_, reject) => setTimeout(() => reject(new Error("The model did not answer within 10 minutes")), ms))]);
+
+// ---------- Main action ----------
+async function generate() {
+  const id = ++runId, file = el.file.files[0];
+  const model = document.querySelector('input[name="model"]:checked').value;
+  const live = () => id === runId;            // false once the user pressed Reset or started a new run
+  let stage = 1;
+  const go = (n, text) => { if (live()) { stage = n; setStage(n); say(text); } };
+
+  setBusy(true); el.timer.textContent = "0.0 s";
+  const elapsed = startTimer();
+  try {
+    go(1, "Validating scan.");
+    const problem = validate(file);
+    if (problem) throw new Error(problem);
+
+    go(2, "Connecting to the Hugging Face Space. A sleeping Space needs about 60 s to wake.");
+    clientModule ??= await import(CLIENT_URL);
+    const { Client, handle_file } = clientModule;
+    const client = await withTimeout(Client.connect(SPACE), TIMEOUT_MS);
+    if (!live()) return;
+
+    go(3, "Running 2.5D U-Net++ inference.");
+    const res = await withTimeout(client.predict("/predict", [handle_file(file), model]), TIMEOUT_MS);
+    if (!live()) return;
+
+    go(4, "Rendering sCT preview and volume.");
+    if (!Array.isArray(res?.data)) throw new Error("The model returned an unexpected response");
+    const [img, nii, info] = res.data;
+    const imgUrl = urlOf(img), niiUrl = urlOf(nii);
+    if (!imgUrl || !niiUrl) throw new Error("The model response did not include the result files");
+    await new Promise((ok, bad) => { el.preview.onload = ok; el.preview.onerror = () => bad(new Error("The preview image could not be loaded")); el.preview.src = imgUrl; });
+    if (!live()) return;
+
+    el.big.src = imgUrl; el.download.href = niiUrl;
+    el.meta.replaceChildren(...parseInfo(info, file, elapsed()).flatMap(([k, v]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = k; dd.textContent = v; return [dt, dd];
+    }));
+    el.empty.hidden = true; el.result.hidden = false;
+    setStage(5); say(`Done in ${elapsed().toFixed(1)} s.`);
+  } catch (error) {
+    if (!live()) return;
+    setStage(stage, true);
+    const text = String(error?.message || error || "Unknown error").replace(/\.$/, "");
+    say(stage === 1 ? text : `${text}. Check your connection and try again in a minute.`, true);
+  } finally {
+    if (live()) { stopTimer(); setBusy(false); }   // never leave a timer running or the button stuck
+  }
+}
+
+/** Clear everything so another scan can be tested. Also abandons a run in progress. */
+function reset() {
+  runId++; stopTimer(); setBusy(false); setStage(0);
+  el.file.value = ""; showFile();
+  el.result.hidden = true; el.empty.hidden = false;
+  el.preview.removeAttribute("src"); el.big.removeAttribute("src"); el.download.removeAttribute("href");
+  el.meta.replaceChildren(); el.timer.textContent = "0.0 s"; say("Ready.");
+  if (el.box.open) el.box.close();
+}
+
+// ---------- Wiring ----------
+el.file.addEventListener("change", showFile);
+for (const type of ["dragenter", "dragover"]) el.drop.addEventListener(type, (e) => { e.preventDefault(); el.drop.classList.add("over"); });
+for (const type of ["dragleave", "drop"]) el.drop.addEventListener(type, (e) => { e.preventDefault(); el.drop.classList.remove("over"); });
+el.drop.addEventListener("drop", (e) => {
+  if (el.file.disabled || !e.dataTransfer?.files?.length) return;
+  const one = new DataTransfer(); one.items.add(e.dataTransfer.files[0]);   // keep only the first file
+  el.file.files = one.files; showFile();
+});
+el.run.addEventListener("click", generate);
+el.reset.addEventListener("click", reset);
+el.zoom.addEventListener("click", () => el.box.showModal());
+el.box.addEventListener("click", (e) => { if (e.target === el.box) el.box.close(); });   // click on the backdrop closes
+$("copy").addEventListener("click", async () => {
+  const text = $("bib").textContent, note = $("copied");
+  try { await navigator.clipboard.writeText(text); note.textContent = "Copied."; }
+  catch { const r = document.createRange(); r.selectNodeContents($("bib")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); note.textContent = "Selected. Press Ctrl+C or Cmd+C to copy."; }
+  setTimeout(() => { note.textContent = ""; }, 4000);
+});
 </script>
 </body>
 </html>
